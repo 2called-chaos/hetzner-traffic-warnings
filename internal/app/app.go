@@ -23,6 +23,7 @@ const (
 	EnvRobotPassword = "HETZNER_ROBOT_PASSWORD"
 	EnvConfigFile    = "HTW_CONFIG_FILE" // path to the TOML config
 	EnvConfig        = "HTW_CONFIG"      // the whole TOML config as a value
+	EnvSMTPPassword  = "HTW_SMTP_PASSWORD"
 )
 
 // Notifier sends a message to the configured recipients.

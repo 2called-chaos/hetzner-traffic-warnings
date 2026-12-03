@@ -90,11 +90,20 @@ func (f *fakeRobot) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Write(body)
 }
 
-type recordingNotifier struct{ sent []sentMessage }
+type recordingNotifier struct {
+	sent []sentMessage
+	// fail, when set, makes Send fail for the messages it returns an error for.
+	fail func(subject string) error
+}
 
 type sentMessage struct{ subject, body string }
 
 func (n *recordingNotifier) Send(_ context.Context, subject, body string) error {
+	if n.fail != nil {
+		if err := n.fail(subject); err != nil {
+			return err
+		}
+	}
 	n.sent = append(n.sent, sentMessage{subject, body})
 	return nil
 }
@@ -104,7 +113,7 @@ type harness struct {
 	robot    *fakeRobot
 	env      map[string]string
 	now      time.Time
-	notifier *recordingNotifier
+	notifier *recordingNotifier // nil: the app builds its own (real SMTP)
 }
 
 type result struct {
@@ -141,6 +150,10 @@ func (h *harness) run(args ...string) result {
 	srv := httptest.NewServer(h.robot)
 	defer srv.Close()
 	var stdout, stderr bytes.Buffer
+	var notifier app.Notifier
+	if h.notifier != nil {
+		notifier = h.notifier
+	}
 	code := app.Run(context.Background(), args, app.Deps{
 		Stdout:       &stdout,
 		Stderr:       &stderr,
@@ -148,7 +161,7 @@ func (h *harness) run(args ...string) result {
 		RobotBaseURL: srv.URL,
 		HTTPClient:   srv.Client(),
 		Now:          func() time.Time { return h.now },
-		Notifier:     h.notifier,
+		Notifier:     notifier,
 	})
 	return result{code, stdout.String(), stderr.String()}
 }

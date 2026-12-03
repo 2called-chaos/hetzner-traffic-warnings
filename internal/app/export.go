@@ -89,6 +89,9 @@ func runExport(ctx context.Context, args []string, d Deps) error {
 	fmt.Fprintf(w, "# Monitored Addresses exported from Hetzner Robot on %s.\n", d.Now().Format("2006-01-02"))
 	fmt.Fprintln(w, "# Limits: hourly and daily in MB, monthly in GB; 1 GB = 1024 MB, as in Robot.")
 	fmt.Fprintln(w, "# Leave out a limit to have no limit for that period.")
+	if !*onlyMissing {
+		fmt.Fprint(w, smtpTemplate)
+	}
 	count := 0
 	for _, n := range order {
 		list := byServer[n]
@@ -131,3 +134,16 @@ func writeAddress(w io.Writer, a robot.AccountAddress) {
 	}
 	fmt.Fprintln(w)
 }
+
+// smtpTemplate is a commented-out [smtp] table for a new config. It must
+// come before the first [[address]], as TOML tables do.
+const smtpTemplate = `
+# Where Warnings are emailed. The password comes only from $` + EnvSMTPPassword + `.
+# [smtp]
+# host     = "smtp.example.com"
+# port     = 587              # default: 587 for starttls, 465 for tls, 25 for none
+# tls      = "starttls"       # starttls (default), tls or none
+# username = "traffic@example.com"   # leave out if the server needs no login
+# from     = "Traffic Warnings <traffic@example.com>"
+# to       = ["ops@example.com"]
+`

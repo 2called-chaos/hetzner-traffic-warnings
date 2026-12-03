@@ -12,7 +12,7 @@ import (
 // .10 = hugo, .11 = lukas (the one Robot sent Warnings for), the subnet is
 // disabled. The fixtures hold real Usage for 30 Nov – 3 Dec 2026, recorded at
 // 17:09 on 3 Dec (so hours from 17:00 on are 0).
-const checkConfig = `
+const checkConfig = smtpConfig + `
 [[address]]
 address = "192.0.2.10"
 label   = "hugo"
@@ -45,6 +45,13 @@ enabled = false
 hourly  = "100MB"
 daily   = "500MB"
 monthly = "2GB"
+`
+
+const smtpConfig = `
+[smtp]
+host = "mail.example"
+from = "Traffic <traffic@example.com>"
+to   = ["ops@example.com", "oncall@example.com"]
 `
 
 func checkHarness(t *testing.T, now time.Time) *harness {
@@ -223,19 +230,6 @@ func TestCheckNoTrafficData(t *testing.T) {
 
 	if lines := warningLines(t, h.run("check", "--dry-run")); len(lines) != 0 {
 		t.Errorf("want no Warnings, got %v", lines)
-	}
-}
-
-func TestCheckSendsWithoutDryRun(t *testing.T) {
-	h := checkHarness(t, at("2026-12-03 15:10"))
-
-	r := h.run("check")
-
-	if r.code != 0 {
-		t.Fatalf("exit code %d, stderr: %s", r.code, r.stderr)
-	}
-	if len(h.notifier.sent) != 1 || !strings.Contains(h.notifier.sent[0].subject, "192.0.2.11") {
-		t.Errorf("want one Warning sent, got %+v", h.notifier.sent)
 	}
 }
 

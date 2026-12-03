@@ -170,6 +170,11 @@ func TestInvalidConfig(t *testing.T) {
 		"missing address":  {"[[address]]\nlabel = \"x\"", "\"address\" is required"},
 		"not toml":         {"[[address]\n", "config $HTW_CONFIG"},
 		"secret in config": {"password = \"hunter2\"", "unknown key"},
+		"smtp password":    {"[smtp]\nhost = \"mail.example\"\nfrom = \"a@example.com\"\nto = [\"b@example.com\"]\npassword = \"hunter2\"", "unknown key"},
+		"smtp no host":     {"[smtp]\nfrom = \"a@example.com\"\nto = [\"b@example.com\"]", "\"host\" is required"},
+		"smtp bad tls":     {"[smtp]\nhost = \"mail.example\"\ntls = \"ssl\"\nfrom = \"a@example.com\"\nto = [\"b@example.com\"]", "\"tls\" must be"},
+		"smtp bad from":    {"[smtp]\nhost = \"mail.example\"\nfrom = \"nobody\"\nto = [\"b@example.com\"]", "\"from\" \"nobody\" is not an email"},
+		"smtp no to":       {"[smtp]\nhost = \"mail.example\"\nfrom = \"a@example.com\"", "at least one recipient"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"hetzner-traffic-warnings/internal/config"
+	"hetzner-traffic-warnings/internal/notify"
 	"hetzner-traffic-warnings/internal/robot"
 	"hetzner-traffic-warnings/internal/warn"
 )
@@ -38,8 +39,11 @@ func runCheck(ctx context.Context, args []string, d Deps) error {
 	if !haveCfg {
 		return usageError{"check needs a config (--config, $" + EnvConfigFile + " or $" + EnvConfig + "); create one with `export`"}
 	}
-	if !*dryRun && d.Notifier == nil {
-		return fmt.Errorf("no way to send Warnings is configured yet; use --dry-run")
+	var notifier Notifier
+	if !*dryRun {
+		if notifier, err = newNotifier(cfg, d); err != nil {
+			return err
+		}
 	}
 	client, err := robotClient(d)
 	if err != nil {
@@ -49,9 +53,11 @@ func runCheck(ctx context.Context, args []string, d Deps) error {
 	now := d.Now().In(robot.Location)
 	window := warn.Window{From: now.Add(-*lookback), To: now}
 
-	if err := logUnlisted(ctx, client, cfg, d.Stderr); err != nil {
+	accountAddrs, err := client.Addresses(ctx)
+	if err != nil {
 		return err
 	}
+	logUnlisted(cfg, accountAddrs, d.Stderr)
 
 	var monitored []string
 	for _, a := range cfg.Addresses {
@@ -72,12 +78,57 @@ func runCheck(ctx context.Context, args []string, d Deps) error {
 		}
 		return nil
 	}
+	if len(warnings) == 0 {
+		return nil
+	}
+	servers := serverOf(ctx, client, accountAddrs, d.Stderr)
+	var failed []string
 	for _, w := range warnings {
-		if err := d.Notifier.Send(ctx, describe(w), describe(w)); err != nil {
-			return fmt.Errorf("sending Warning %q: %w", describe(w), err)
+		subject, body := message(w, servers[w.Address.Address])
+		if err := notifier.Send(ctx, subject, body); err != nil {
+			failed = append(failed, fmt.Sprintf("  %s\n    %v", describe(w), err))
 		}
 	}
+	fmt.Fprintf(d.Stderr, "sent %d of %d Warning(s)\n", len(warnings)-len(failed), len(warnings))
+	if len(failed) > 0 {
+		return fmt.Errorf("%d Warning(s) not sent:\n%s", len(failed), strings.Join(failed, "\n"))
+	}
 	return nil
+}
+
+// newNotifier returns the injected Notifier (tests) or one that emails via
+// the config's [smtp] settings.
+func newNotifier(cfg *config.Config, d Deps) (Notifier, error) {
+	if cfg.SMTP == nil {
+		return nil, fmt.Errorf("the config has no [smtp] table, so Warnings can't be sent; add one, or use --dry-run")
+	}
+	if d.Notifier != nil {
+		return d.Notifier, nil
+	}
+	password := d.Getenv(EnvSMTPPassword)
+	if cfg.SMTP.Username != "" && password == "" {
+		return nil, fmt.Errorf("[smtp] username is set but $%s is empty", EnvSMTPPassword)
+	}
+	return &notify.SMTP{Config: *cfg.SMTP, Password: password, Now: d.Now}, nil
+}
+
+// serverOf maps each account address to its Server, with one GET /server.
+// Without names the Warnings are still worth sending, so a failure is only
+// noted.
+func serverOf(ctx context.Context, client *robot.Client, accountAddrs []robot.AccountAddress, stderr io.Writer) map[string]server {
+	names, err := client.ServerNames(ctx)
+	if err != nil {
+		fmt.Fprintf(stderr, "note: Server names unavailable, sending without them: %v\n", err)
+	}
+	out := map[string]server{}
+	for _, a := range accountAddrs {
+		key, err := config.Canonical(a.Address)
+		if err != nil {
+			continue
+		}
+		out[key] = server{Number: a.ServerNumber, Name: names[a.ServerNumber]}
+	}
+	return out
 }
 
 // fetchTraffic gets what warn.Find needs for window: the hours of every day
@@ -142,11 +193,7 @@ func midnight(t time.Time) time.Time {
 
 // logUnlisted notes every IP or subnet on the account that the config
 // doesn't list, so a new Server doesn't go unmonitored unnoticed.
-func logUnlisted(ctx context.Context, client *robot.Client, cfg *config.Config, w io.Writer) error {
-	accountAddrs, err := client.Addresses(ctx)
-	if err != nil {
-		return err
-	}
+func logUnlisted(cfg *config.Config, accountAddrs []robot.AccountAddress, w io.Writer) {
 	var unlisted []string
 	for _, a := range accountAddrs {
 		if _, ok := cfg.Find(a.Address); !ok {
@@ -156,7 +203,6 @@ func logUnlisted(ctx context.Context, client *robot.Client, cfg *config.Config, 
 	if len(unlisted) > 0 {
 		fmt.Fprintf(w, "note: not in config, so not monitored: %s (add them with `export --only-missing`)\n", strings.Join(unlisted, ", "))
 	}
-	return nil
 }
 
 // describe is a one-line summary of a Warning, using Robot's units: MB for

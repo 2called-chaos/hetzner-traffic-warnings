@@ -64,16 +64,39 @@ func (f *flexInt) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// Servers lists all servers of the account. For cancelled servers it also
-// looks up the cancellation date (one extra request per cancelled server).
-func (c *Client) Servers(ctx context.Context) ([]Server, error) {
-	var wire []struct {
-		Server wireServer `json:"server"`
+// ServerNames maps each server's number to its name, in one request.
+func (c *Client) ServerNames(ctx context.Context) (map[int]string, error) {
+	wire, err := c.listServers(ctx)
+	if err != nil {
+		return nil, err
 	}
+	names := make(map[int]string, len(wire))
+	for _, w := range wire {
+		names[w.Server.ServerNumber] = w.Server.ServerName
+	}
+	return names, nil
+}
+
+type wireServerItem struct {
+	Server wireServer `json:"server"`
+}
+
+func (c *Client) listServers(ctx context.Context) ([]wireServerItem, error) {
+	var wire []wireServerItem
 	if err := c.get(ctx, "/server", &wire); err != nil {
 		if IsNotFound(err) {
 			return nil, nil // Robot answers 404 when the account has no servers.
 		}
+		return nil, err
+	}
+	return wire, nil
+}
+
+// Servers lists all servers of the account. For cancelled servers it also
+// looks up the cancellation date (one extra request per cancelled server).
+func (c *Client) Servers(ctx context.Context) ([]Server, error) {
+	wire, err := c.listServers(ctx)
+	if err != nil {
 		return nil, err
 	}
 	servers := make([]Server, 0, len(wire))

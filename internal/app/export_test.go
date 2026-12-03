@@ -134,3 +134,36 @@ func TestExportAfterRobotDropsLimits(t *testing.T) {
 		}
 	}
 }
+
+func TestExportSMTPTemplateWorksUncommented(t *testing.T) {
+	h := withAccount(newHarness(t))
+	exported := h.run("export").stdout
+	if !strings.Contains(exported, "# [smtp]") {
+		t.Fatalf("export should offer a commented [smtp] table:\n%s", exported)
+	}
+	if strings.Contains(h.run("export", "--only-missing").stdout, "[smtp]") {
+		t.Error("--only-missing output is appended to a config, so it must not repeat [smtp]")
+	}
+
+	// Uncomment the template, keeping its trailing comments.
+	var lines []string
+	in := false
+	for _, l := range strings.Split(exported, "\n") {
+		if l == "# [smtp]" {
+			in = true
+		}
+		if in && l == "" {
+			in = false
+		}
+		if in {
+			l = strings.TrimPrefix(l, "# ")
+		}
+		lines = append(lines, l)
+	}
+	h = checkHarness(t, at("2026-12-03 10:10"))
+	h.env[app.EnvConfig] = strings.Join(lines, "\n")
+	h.env[app.EnvSMTPPassword] = "x"
+	if r := h.run("check"); r.code != 0 {
+		t.Errorf("uncommented template should give a working config, got %d: %s", r.code, r.stderr)
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/mail"
 	"net/netip"
 	"regexp"
 	"strconv"
@@ -20,7 +21,28 @@ const MBPerGB = 1024
 
 // Config is the whole configuration.
 type Config struct {
+	// SMTP is nil when the config has no [smtp] table.
+	SMTP      *SMTP
 	Addresses []Address
+}
+
+// TLS modes for SMTP.
+const (
+	TLSStartTLS = "starttls" // plain connection upgraded with STARTTLS (default)
+	TLSImplicit = "tls"      // TLS from the first byte ("SMTPS")
+	TLSNone     = "none"     // no encryption; only sensible on localhost
+)
+
+// SMTP says how Warnings are emailed. The password is not part of it: it
+// only ever comes from the environment.
+type SMTP struct {
+	Host string
+	Port int
+	TLS  string
+	// Username is empty when the server needs no login.
+	Username string
+	From     string
+	To       []string
 }
 
 // Address is a Monitored Address with its Traffic Limits.
@@ -95,7 +117,17 @@ type fileAddress struct {
 	Monthly *string `toml:"monthly"`
 }
 
+type fileSMTP struct {
+	Host     string   `toml:"host"`
+	Port     int      `toml:"port"`
+	TLS      string   `toml:"tls"`
+	Username string   `toml:"username"`
+	From     string   `toml:"from"`
+	To       []string `toml:"to"`
+}
+
 type file struct {
+	SMTP    *fileSMTP     `toml:"smtp"`
 	Address []fileAddress `toml:"address"`
 }
 
@@ -115,8 +147,15 @@ func Parse(source, doc string) (*Config, error) {
 	}
 
 	cfg := &Config{}
-	seen := map[string]int{}
 	var errs []error
+	if f.SMTP != nil {
+		smtp, err := parseSMTP(*f.SMTP)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("config %s: [smtp]: %w", source, err))
+		}
+		cfg.SMTP = smtp
+	}
+	seen := map[string]int{}
 	for i, fa := range f.Address {
 		where := fmt.Sprintf("config %s: address #%d", source, i+1)
 		if fa.Address == "" {
@@ -156,6 +195,38 @@ func Parse(source, doc string) (*Config, error) {
 		return nil, errors.Join(errs...)
 	}
 	return cfg, nil
+}
+
+func parseSMTP(f fileSMTP) (*SMTP, error) {
+	s := &SMTP{Host: f.Host, Port: f.Port, TLS: strings.ToLower(f.TLS), Username: f.Username, From: f.From, To: f.To}
+	var errs []error
+	if s.Host == "" {
+		errs = append(errs, errors.New(`"host" is required`))
+	}
+	defaultPort := map[string]int{TLSStartTLS: 587, TLSImplicit: 465, TLSNone: 25}
+	if s.TLS == "" {
+		s.TLS = TLSStartTLS
+	}
+	if _, ok := defaultPort[s.TLS]; !ok {
+		errs = append(errs, fmt.Errorf(`"tls" must be %q, %q or %q, got %q`, TLSStartTLS, TLSImplicit, TLSNone, f.TLS))
+	} else if s.Port == 0 {
+		s.Port = defaultPort[s.TLS]
+	}
+	if s.Port < 0 || s.Port > 65535 {
+		errs = append(errs, fmt.Errorf(`"port" %d is not a port`, s.Port))
+	}
+	if _, err := mail.ParseAddress(s.From); err != nil {
+		errs = append(errs, fmt.Errorf(`"from" %q is not an email address`, s.From))
+	}
+	if len(s.To) == 0 {
+		errs = append(errs, errors.New(`"to" needs at least one recipient`))
+	}
+	for _, to := range s.To {
+		if _, err := mail.ParseAddress(to); err != nil {
+			errs = append(errs, fmt.Errorf(`"to": %q is not an email address`, to))
+		}
+	}
+	return s, errors.Join(errs...)
 }
 
 // Canonical normalises an IP or subnet so "2001:DB8::/64" and "2001:db8::/64"
