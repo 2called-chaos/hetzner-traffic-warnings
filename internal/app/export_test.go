@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"hetzner-traffic-warnings/internal/app"
+	"github.com/2called-chaos/hetzner-traffic-warnings/internal/app"
 )
 
 func withAccount(h *harness) *harness {
@@ -160,7 +160,7 @@ func TestExportSMTPTemplateWorksUncommented(t *testing.T) {
 		}
 		lines = append(lines, l)
 	}
-	h = checkHarness(t, at("2026-12-03 10:10"))
+	h = checkHarness(t, at("2026-12-03 10:40"))
 	h.env[app.EnvConfig] = strings.Join(lines, "\n")
 	h.env[app.EnvSMTPPassword] = "x"
 	if r := h.run("check"); r.code != 0 {

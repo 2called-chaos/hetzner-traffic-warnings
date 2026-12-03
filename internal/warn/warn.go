@@ -7,8 +7,8 @@ import (
 	"sort"
 	"time"
 
-	"hetzner-traffic-warnings/internal/config"
-	"hetzner-traffic-warnings/internal/robot"
+	"github.com/2called-chaos/hetzner-traffic-warnings/internal/config"
+	"github.com/2called-chaos/hetzner-traffic-warnings/internal/robot"
 )
 
 // Kind is the kind of Limit Period.

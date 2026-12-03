@@ -12,8 +12,8 @@ import (
 	"os"
 	"time"
 
-	"hetzner-traffic-warnings/internal/config"
-	"hetzner-traffic-warnings/internal/robot"
+	"github.com/2called-chaos/hetzner-traffic-warnings/internal/config"
+	"github.com/2called-chaos/hetzner-traffic-warnings/internal/robot"
 )
 
 // Environment variables read by the program. Secrets are only ever read from
@@ -41,6 +41,7 @@ type Deps struct {
 	HTTPClient   *http.Client
 	Now          func() time.Time
 	Notifier     Notifier
+	Version      string
 }
 
 // usageError means the command line was wrong; Run exits with code 2.
@@ -51,15 +52,20 @@ func (e usageError) Error() string { return e.msg }
 const usage = `Usage: hetzner-traffic-warnings <command> [flags]
 
 Commands:
-  check                 Look for Traffic Limits crossed in the last hour(s) and warn
+  check                 Warn about Traffic Limits crossed since the last run
                         [--dry-run] [--lookback 1h]
   servers               List the account's servers
   addresses <server>    List a server's IPs and subnets and whether the config covers them
   export                Print the account's addresses and Robot's limits as config TOML
                         [--server <number|name>]... [--only-missing]
+  version               Print the version
 
 The config is read from --config <path>, else from the file named by
 $HTW_CONFIG_FILE, else from the TOML document in $HTW_CONFIG.
+Secrets come from the environment only: $HETZNER_ROBOT_USER,
+$HETZNER_ROBOT_PASSWORD and $HTW_SMTP_PASSWORD.
+
+https://github.com/2called-chaos/hetzner-traffic-warnings
 `
 
 // Run runs one command and returns the process exit code.
@@ -95,6 +101,13 @@ func run(ctx context.Context, args []string, d Deps) error {
 		return runCheck(ctx, args[1:], d)
 	case "help", "-h", "--help":
 		fmt.Fprint(d.Stdout, usage)
+		return nil
+	case "version", "--version":
+		v := d.Version
+		if v == "" {
+			v = "unknown"
+		}
+		fmt.Fprintln(d.Stdout, "hetzner-traffic-warnings", v)
 		return nil
 	default:
 		return usageError{fmt.Sprintf("unknown command %q", args[0])}

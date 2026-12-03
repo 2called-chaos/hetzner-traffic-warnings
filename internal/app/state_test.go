@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"hetzner-traffic-warnings/internal/app"
+	"github.com/2called-chaos/hetzner-traffic-warnings/internal/app"
 )
 
 // stateHarness is checkHarness with a state file in a fresh directory that
@@ -78,12 +78,12 @@ func mustRun(t *testing.T, h *harness, args ...string) result {
 }
 
 func TestStateRecordsSentWarningsAndCreatesFile(t *testing.T) {
-	h, path := stateHarness(t, at("2026-12-02 19:10"))
+	h, path := stateHarness(t, at("2026-12-02 19:40"))
 
 	mustRun(t, h, "check")
 
 	s := readState(t, path)
-	if s.LastSuccess == nil || !s.LastSuccess.Equal(at("2026-12-02 19:10")) || s.FailedRuns != 0 {
+	if s.LastSuccess == nil || !s.LastSuccess.Equal(at("2026-12-02 19:40")) || s.FailedRuns != 0 {
 		t.Errorf("want last success at 19:10 and no failures, got %+v", s)
 	}
 	var got []string
@@ -100,7 +100,7 @@ func TestStateRecordsSentWarningsAndCreatesFile(t *testing.T) {
 }
 
 func TestStateNoRepeatInSamePeriod(t *testing.T) {
-	h, _ := stateHarness(t, at("2026-12-02 19:10"))
+	h, _ := stateHarness(t, at("2026-12-02 19:40"))
 	mustRun(t, h, "check")
 	h.notifier.sent = nil
 
@@ -117,14 +117,14 @@ func TestStateNoRepeatInSamePeriod(t *testing.T) {
 }
 
 func TestStateCatchesUpAfterGap(t *testing.T) {
-	h, _ := stateHarness(t, at("2026-12-03 10:10"))
+	h, _ := stateHarness(t, at("2026-12-03 10:40"))
 	mustRun(t, h, "check")
 	if len(h.notifier.sent) != 0 {
 		t.Fatalf("nothing due at 10:10, got %v", subjects(h))
 	}
 
 	// Five missed runs: the 15:10 run covers 11:00–15:00, not just 14–15.
-	h.now = at("2026-12-03 15:10")
+	h.now = at("2026-12-03 15:40")
 	mustRun(t, h, "check")
 
 	want := []string{
@@ -139,7 +139,7 @@ func TestStateCatchesUpAfterGap(t *testing.T) {
 }
 
 func TestStateCatchUpIsCappedAt24Hours(t *testing.T) {
-	h, path := stateHarness(t, at("2026-12-03 15:10"))
+	h, path := stateHarness(t, at("2026-12-03 15:40"))
 	writeState(t, path, `{"version":1,"last_success":"2026-11-30T10:10:00+01:00","next_from":"2026-11-30T10:10:00+01:00","failed_runs":0,"failure_alert_sent":false,"sent":[]}`)
 
 	r := mustRun(t, h, "check")
@@ -159,7 +159,7 @@ func TestStateCatchUpIsCappedAt24Hours(t *testing.T) {
 }
 
 func TestStateForgetsOldWarnings(t *testing.T) {
-	h, path := stateHarness(t, at("2026-12-03 10:10"))
+	h, path := stateHarness(t, at("2026-12-03 10:40"))
 	writeState(t, path, `{"version":1,"last_success":"2026-12-03T09:10:00+01:00","next_from":"2026-12-03T09:10:00+01:00","failed_runs":0,"failure_alert_sent":false,"sent":[
 		{"address":"192.0.2.11","kind":"monthly","period_start":"2026-09-01T00:00:00+02:00","sent_at":"2026-09-20T03:10:00+02:00"},
 		{"address":"192.0.2.11","kind":"monthly","period_start":"2026-11-01T00:00:00+01:00","sent_at":"2026-11-16T19:10:00+01:00"},
@@ -178,11 +178,11 @@ func TestStateForgetsOldWarnings(t *testing.T) {
 }
 
 func TestStateFailureEmailOnThirdFailedRunOnly(t *testing.T) {
-	h, path := stateHarness(t, at("2026-12-03 10:10"))
+	h, path := stateHarness(t, at("2026-12-03 10:40"))
 	h.robot.on("POST /traffic day 2026-12-03T00", 403, "error_rate_limit.json")
 
 	for run := 1; run <= 4; run++ {
-		h.now = at("2026-12-03 10:10").Add(time.Duration(run-1) * time.Hour)
+		h.now = at("2026-12-03 10:40").Add(time.Duration(run-1) * time.Hour)
 		if r := h.run("check"); r.code != 1 {
 			t.Fatalf("run %d: want exit code 1, got %d", run, r.code)
 		}
@@ -206,7 +206,7 @@ func TestStateFailureEmailOnThirdFailedRunOnly(t *testing.T) {
 	// The next successful run resets the count and catches up from the first
 	// failed run's window (10:10 minus 1h).
 	h.robot.on("POST /traffic day 2026-12-03T00", 200, "traffic_day_2026-12-03.json")
-	h.now = at("2026-12-03 15:10")
+	h.now = at("2026-12-03 15:40")
 	r := mustRun(t, h, "check")
 	s := readState(t, path)
 	if s.FailedRuns != 0 || s.FailureAlertSent {
@@ -218,7 +218,7 @@ func TestStateFailureEmailOnThirdFailedRunOnly(t *testing.T) {
 }
 
 func TestStateUnsentWarningIsRetried(t *testing.T) {
-	h, path := stateHarness(t, at("2026-12-02 19:10"))
+	h, path := stateHarness(t, at("2026-12-02 19:40"))
 	h.notifier.fail = func(subject string) error {
 		if strings.Contains(subject, "daily") {
 			return errors.New("421 try again later")
@@ -234,7 +234,7 @@ func TestStateUnsentWarningIsRetried(t *testing.T) {
 
 	h.notifier.fail = nil
 	h.notifier.sent = nil
-	h.now = at("2026-12-02 20:10")
+	h.now = at("2026-12-02 20:40")
 	mustRun(t, h, "check")
 
 	if got := subjects(h); len(got) != 1 || !strings.Contains(got[0], "daily") {
@@ -243,7 +243,7 @@ func TestStateUnsentWarningIsRetried(t *testing.T) {
 }
 
 func TestStateDryRunLeavesStateAlone(t *testing.T) {
-	h, path := stateHarness(t, at("2026-12-02 19:10"))
+	h, path := stateHarness(t, at("2026-12-02 19:40"))
 	mustRun(t, h, "check", "--dry-run")
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("--dry-run must not create the state file: %v", err)
@@ -264,7 +264,7 @@ func TestStateDryRunLeavesStateAlone(t *testing.T) {
 }
 
 func TestStateCorruptFileIsAnError(t *testing.T) {
-	h, path := stateHarness(t, at("2026-12-02 19:10"))
+	h, path := stateHarness(t, at("2026-12-02 19:40"))
 	writeState(t, path, `{"version":1,"sent":[`)
 
 	r := h.run("check")
@@ -277,5 +277,28 @@ func TestStateCorruptFileIsAnError(t *testing.T) {
 	}
 	if len(h.robot.calls) != 0 || len(h.notifier.sent) != 0 {
 		t.Errorf("nothing should happen: calls %v, sent %v", h.robot.calls, subjects(h))
+	}
+}
+
+func TestStateDelayWaitsForRobotsData(t *testing.T) {
+	// traffic_day_2026-12-03.json was recorded at 17:09, before Robot had
+	// published 16:00–17:00 (it read 0); the _after_17 copy has the value
+	// Robot published later (3268.4 MB, over .11's 3000MB).
+	runs := func(t *testing.T, args ...string) []string {
+		h, _ := stateHarness(t, at("2026-12-03 17:10"))
+		mustRun(t, h, append([]string{"check"}, args...)...)
+		h.robot.on("POST /traffic day 2026-12-03T00", 200, "traffic_day_2026-12-03_after_17.json")
+		h.now = at("2026-12-03 17:40")
+		mustRun(t, h, append([]string{"check"}, args...)...)
+		return subjects(h)
+	}
+
+	if got := runs(t); len(got) != 2 || !strings.Contains(got[1], "3.19 GB") {
+		t.Errorf("with the default delay, 16–17 should be warned about at 17:40, got %v", got)
+	}
+	// Without the delay, the 17:10 run takes the unpublished hour as 0 and the
+	// next run starts after it: the Warning is lost.
+	if got := runs(t, "--delay", "0"); strings.Contains(strings.Join(got, ","), "3.19 GB") {
+		t.Errorf("expected the --delay 0 runs to miss 16–17, got %v", got)
 	}
 }

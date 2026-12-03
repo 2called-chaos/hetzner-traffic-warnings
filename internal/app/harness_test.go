@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"hetzner-traffic-warnings/internal/app"
+	"github.com/2called-chaos/hetzner-traffic-warnings/internal/app"
 )
 
 // The test seam: every test runs a whole command through app.Run with a fake
@@ -140,7 +140,7 @@ func newHarness(t *testing.T) *harness {
 			app.EnvRobotUser:     testUser,
 			app.EnvRobotPassword: testPassword,
 		},
-		now:      time.Date(2026, 12, 3, 15, 10, 0, 0, berlin),
+		now:      time.Date(2026, 12, 3, 15, 40, 0, 0, berlin),
 		notifier: &recordingNotifier{},
 	}
 }

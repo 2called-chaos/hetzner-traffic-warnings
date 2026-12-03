@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"hetzner-traffic-warnings/internal/app"
+	"github.com/2called-chaos/hetzner-traffic-warnings/internal/app"
 )
 
 // checkConfig is the real account's Limit Export with made-up addresses:
@@ -99,7 +99,7 @@ func trafficCalls(h *harness) []string {
 
 func TestCheckHourlyMatchesRobotEmail(t *testing.T) {
 	// Robot emailed at 15:30: "Stündlich: (14:00 - 15:00) 192.0.2.11 3000 MB 3687,768 MB".
-	h := checkHarness(t, at("2026-12-03 15:10"))
+	h := checkHarness(t, at("2026-12-03 15:40"))
 
 	lines := warningLines(t, h.run("check", "--dry-run"))
 
@@ -121,7 +121,7 @@ func TestCheckLookbackCoversSeveralHours(t *testing.T) {
 	// Robot computes from more precise data than the API gives (3134.5462 MB in
 	// its email vs 3.0611 GB × 1024 = 3134.57 MB here), so values can differ by
 	// up to ~0.05 MB.
-	h := checkHarness(t, at("2026-12-03 15:10"))
+	h := checkHarness(t, at("2026-12-03 15:40"))
 
 	lines := warningLines(t, h.run("check", "--dry-run", "--lookback", "5h"))
 
@@ -140,7 +140,7 @@ func TestCheckIgnoresHoursNotEndedYet(t *testing.T) {
 	// The fixture was recorded at 17:09, so it has real Usage for 15:00–16:00
 	// and 16:00–17:00 (over 3000MB? no, but over 1MB certainly). A run at
 	// 15:10 must not look at them.
-	h := checkHarness(t, at("2026-12-03 15:10"))
+	h := checkHarness(t, at("2026-12-03 15:40"))
 	h.env[app.EnvConfig] = "[[address]]\naddress = \"192.0.2.11\"\nhourly = \"1MB\""
 
 	lines := warningLines(t, h.run("check", "--dry-run"))
@@ -151,7 +151,7 @@ func TestCheckIgnoresHoursNotEndedYet(t *testing.T) {
 }
 
 func TestCheckAcrossMidnight(t *testing.T) {
-	h := checkHarness(t, at("2026-12-03 00:10"))
+	h := checkHarness(t, at("2026-12-03 00:40"))
 	h.env[app.EnvConfig] = "[[address]]\naddress = \"192.0.2.11\"\nhourly = \"1000MB\""
 
 	lines := warningLines(t, h.run("check", "--dry-run"))
@@ -165,7 +165,7 @@ func TestCheckAcrossMidnight(t *testing.T) {
 }
 
 func TestCheckLookbackSpanningTwoDays(t *testing.T) {
-	h := checkHarness(t, at("2026-12-03 02:10"))
+	h := checkHarness(t, at("2026-12-03 02:40"))
 
 	h.run("check", "--dry-run", "--lookback", "4h")
 
@@ -177,7 +177,7 @@ func TestCheckLookbackSpanningTwoDays(t *testing.T) {
 }
 
 func TestCheckSkipsDisabledAndMissingLimits(t *testing.T) {
-	h := checkHarness(t, at("2026-12-03 15:10"))
+	h := checkHarness(t, at("2026-12-03 15:40"))
 	// The subnet's 14:00–15:00 Usage (6 MB) is over 1MB but it is disabled;
 	// .11 has no hourly limit; .99 is not on the account and has no data.
 	h.env[app.EnvConfig] = `
@@ -206,7 +206,7 @@ hourly  = "1MB"
 }
 
 func TestCheckLogsUnlistedAddresses(t *testing.T) {
-	h := checkHarness(t, at("2026-12-03 15:10"))
+	h := checkHarness(t, at("2026-12-03 15:40"))
 	h.env[app.EnvConfig] = "[[address]]\naddress = \"192.0.2.11\"\nhourly = \"3000MB\""
 
 	r := h.run("check", "--dry-run")
@@ -225,7 +225,7 @@ func TestCheckLogsUnlistedAddresses(t *testing.T) {
 }
 
 func TestCheckNoTrafficData(t *testing.T) {
-	h := checkHarness(t, at("2026-12-03 15:10"))
+	h := checkHarness(t, at("2026-12-03 15:40"))
 	h.robot.on("POST /traffic day 2026-12-03T00", 200, "traffic_day_empty.json")
 
 	if lines := warningLines(t, h.run("check", "--dry-run")); len(lines) != 0 {
@@ -234,7 +234,7 @@ func TestCheckNoTrafficData(t *testing.T) {
 }
 
 func TestCheckRobotErrorFails(t *testing.T) {
-	h := checkHarness(t, at("2026-12-03 15:10"))
+	h := checkHarness(t, at("2026-12-03 15:40"))
 	h.robot.on("POST /traffic day 2026-12-03T00", 403, "error_rate_limit.json")
 
 	r := h.run("check", "--dry-run")
@@ -245,12 +245,12 @@ func TestCheckRobotErrorFails(t *testing.T) {
 }
 
 func TestCheckUsageErrors(t *testing.T) {
-	h := checkHarness(t, at("2026-12-03 15:10"))
+	h := checkHarness(t, at("2026-12-03 15:40"))
 	delete(h.env, app.EnvConfig)
 	if r := h.run("check", "--dry-run"); r.code != 2 || !strings.Contains(r.stderr, "needs a config") {
 		t.Errorf("no config: got %d: %s", r.code, r.stderr)
 	}
-	h = checkHarness(t, at("2026-12-03 15:10"))
+	h = checkHarness(t, at("2026-12-03 15:40"))
 	if r := h.run("check", "--dry-run", "--lookback", "25h"); r.code != 2 {
 		t.Errorf("lookback too long: got %d: %s", r.code, r.stderr)
 	}
@@ -274,7 +274,7 @@ func TestCheckReplayHourlyRunsMatchRobotEmails(t *testing.T) {
 	// Robot's emails: hourly 2 Dec 18–19 (20380 MB), daily 2 Dec 00–19
 	// (27884 MB), daily 3 Dec 00–09 (10823 MB), hourly 3 Dec 11–15.
 	var got []string
-	for now := at("2026-12-02 00:10"); !now.After(at("2026-12-03 15:10")); now = now.Add(time.Hour) {
+	for now := at("2026-12-02 00:40"); !now.After(at("2026-12-03 15:40")); now = now.Add(time.Hour) {
 		got = append(got, warningLines(t, checkHarness(t, now).run("check", "--dry-run"))...)
 	}
 
@@ -286,7 +286,7 @@ func TestCheckReplayHourlyRunsMatchRobotEmails(t *testing.T) {
 func TestCheckOneLongRunFindsTheSameWarnings(t *testing.T) {
 	// Daily and monthly Warnings name only the hour of the crossing, so one run
 	// over 24h finds what hourly runs found, without repeating later hours.
-	h := checkHarness(t, at("2026-12-03 15:10"))
+	h := checkHarness(t, at("2026-12-03 15:40"))
 
 	got := warningLines(t, h.run("check", "--dry-run", "--lookback", "24h"))
 
@@ -297,7 +297,7 @@ func TestCheckOneLongRunFindsTheSameWarnings(t *testing.T) {
 
 func TestCheckDailyCrossedInYesterdaysLastHour(t *testing.T) {
 	// 2 Dec: 32145.6 MB by 23:00, 33596.6 MB by 24:00.
-	h := checkHarness(t, at("2026-12-03 00:10"))
+	h := checkHarness(t, at("2026-12-03 00:40"))
 	h.env[app.EnvConfig] = "[[address]]\naddress = \"192.0.2.11\"\ndaily = \"33000MB\""
 
 	lines := warningLines(t, h.run("check", "--dry-run"))
@@ -310,7 +310,7 @@ func TestCheckDailyCrossedInYesterdaysLastHour(t *testing.T) {
 
 func TestCheckMonthlyCrossedInLastHourOfPreviousMonth(t *testing.T) {
 	// November: 1222.27 GB by 30 Nov 23:00, 1222.66 GB by 24:00.
-	h := checkHarness(t, at("2026-12-01 00:10"))
+	h := checkHarness(t, at("2026-12-01 00:40"))
 	h.env[app.EnvConfig] = "[[address]]\naddress = \"192.0.2.11\"\nmonthly = \"1222.5GB\""
 
 	lines := warningLines(t, h.run("check", "--dry-run"))
@@ -328,7 +328,7 @@ func TestCheckMonthlyCrossedInLastHourOfPreviousMonth(t *testing.T) {
 func TestCheckMonthlyAlreadyOverDoesNotWarnAgain(t *testing.T) {
 	// .11 went over 50 GB on 2 Dec; on 3 Dec it is still over but no new
 	// monthly Warning is due.
-	h := checkHarness(t, at("2026-12-03 10:10"))
+	h := checkHarness(t, at("2026-12-03 10:40"))
 
 	for _, l := range warningLines(t, h.run("check", "--dry-run", "--lookback", "10h")) {
 		if strings.Contains(l, "monthly") {
@@ -341,8 +341,8 @@ func TestCheckDaysWhenClocksChange(t *testing.T) {
 	// Every hour key Robot reports holds 102.4 MB, so 24 keys make 2457.6 MB:
 	// each key counts once, whatever the clock did that night.
 	for _, tc := range []struct{ day, next string }{
-		{"2026-03-29", "2026-03-30 00:10"}, // 23 real hours
-		{"2026-10-25", "2026-10-26 00:10"}, // 25 real hours
+		{"2026-03-29", "2026-03-30 00:40"}, // 23 real hours
+		{"2026-10-25", "2026-10-26 00:40"}, // 25 real hours
 	} {
 		t.Run(tc.day, func(t *testing.T) {
 			h := checkHarness(t, at(tc.next))
@@ -356,5 +356,22 @@ func TestCheckDaysWhenClocksChange(t *testing.T) {
 				t.Errorf("want %q, got:\n%s", want, strings.Join(lines, "\n"))
 			}
 		})
+	}
+}
+
+func TestCheckDelayFlag(t *testing.T) {
+	h := checkHarness(t, at("2026-12-03 15:10"))
+	// --delay 0 at 15:10 looks at 14–15 right away.
+	lines := warningLines(t, h.run("check", "--dry-run", "--delay", "0"))
+	if len(lines) != 1 || !strings.Contains(lines[0], "14:00–15:00") {
+		t.Errorf("got %v", lines)
+	}
+	// The default 30m delay at 15:10 only goes up to 14:40, so 13–14.
+	lines = warningLines(t, h.run("check", "--dry-run"))
+	if len(lines) != 1 || !strings.Contains(lines[0], "13:00–14:00") {
+		t.Errorf("got %v", lines)
+	}
+	if r := h.run("check", "--dry-run", "--delay", "-5m"); r.code != 2 {
+		t.Errorf("negative delay: got %d", r.code)
 	}
 }

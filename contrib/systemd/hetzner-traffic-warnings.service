@@ -1,0 +1,50 @@
+# Runs one check. Started hourly by hetzner-traffic-warnings.timer.
+#
+#   install -m 0755 hetzner-traffic-warnings /usr/local/bin/
+#   install -d -m 0755 /etc/hetzner-traffic-warnings
+#   install -m 0644 config.toml /etc/hetzner-traffic-warnings/config.toml
+#   install -m 0600 env /etc/hetzner-traffic-warnings/env   # the secrets, see below
+#   cp hetzner-traffic-warnings.{service,timer} /etc/systemd/system/
+#   systemctl daemon-reload
+#   systemctl start hetzner-traffic-warnings.service   # try once; see journalctl -u hetzner-traffic-warnings
+#   systemctl enable --now hetzner-traffic-warnings.timer
+#
+# /etc/hetzner-traffic-warnings/env holds, one per line:
+#   HETZNER_ROBOT_USER=#ws+XXXXXXXX
+#   HETZNER_ROBOT_PASSWORD=...
+#   HTW_SMTP_PASSWORD=...
+#
+# Set state_file = "/var/lib/hetzner-traffic-warnings/state.json" in the
+# config; systemd creates that directory (StateDirectory) for the service.
+
+[Unit]
+Description=Hetzner traffic limit warnings
+Documentation=https://github.com/2called-chaos/hetzner-traffic-warnings
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/hetzner-traffic-warnings check
+Environment=HTW_CONFIG_FILE=/etc/hetzner-traffic-warnings/config.toml
+EnvironmentFile=/etc/hetzner-traffic-warnings/env
+StateDirectory=hetzner-traffic-warnings
+StateDirectoryMode=0700
+TimeoutStartSec=5min
+
+# It only needs the network and its state directory.
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=

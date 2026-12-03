@@ -26,9 +26,9 @@ type State struct {
 	// LastSuccess is when the last run without errors started; nil before
 	// the first one.
 	LastSuccess *time.Time `json:"last_success,omitempty"`
-	// NextFrom is where the next run's window starts: the start of the last
-	// successful run, or, while runs fail, the start of the first failed
-	// run's window. Nil before any run.
+	// NextFrom is where the next run's window starts: where the last
+	// successful run's window ended, or, while runs fail, the start of the
+	// first failed run's window. Nil before any run.
 	NextFrom *time.Time `json:"next_from,omitempty"`
 	// FailedRuns counts the failed runs since the last successful one.
 	FailedRuns int `json:"failed_runs"`
@@ -122,11 +122,11 @@ func (s *State) MarkSent(address, kind string, periodStart, at time.Time) {
 	s.Sent = append(s.Sent, Sent{Address: address, Kind: kind, PeriodStart: periodStart, SentAt: at})
 }
 
-// Succeeded records a successful run that started at now and forgets
-// Warnings older than Keep.
-func (s *State) Succeeded(now time.Time) {
+// Succeeded records a successful run that started at now and covered hours
+// ending up to coveredUntil, and forgets Warnings older than Keep.
+func (s *State) Succeeded(now, coveredUntil time.Time) {
 	s.LastSuccess = &now
-	s.NextFrom = &now
+	s.NextFrom = &coveredUntil
 	s.FailedRuns = 0
 	s.FailureAlertSent = false
 	kept := s.Sent[:0]

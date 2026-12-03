@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"hetzner-traffic-warnings/internal/robot"
-	"hetzner-traffic-warnings/internal/warn"
+	"github.com/2called-chaos/hetzner-traffic-warnings/internal/robot"
+	"github.com/2called-chaos/hetzner-traffic-warnings/internal/warn"
 )
 
 // server identifies the Server an address belongs to; Name may be empty.

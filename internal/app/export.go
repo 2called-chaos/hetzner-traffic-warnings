@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"hetzner-traffic-warnings/internal/robot"
+	"github.com/2called-chaos/hetzner-traffic-warnings/internal/robot"
 )
 
 // stringList is a repeatable string flag.

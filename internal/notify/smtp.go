@@ -17,7 +17,7 @@ import (
 	"strings"
 	"time"
 
-	"hetzner-traffic-warnings/internal/config"
+	"github.com/2called-chaos/hetzner-traffic-warnings/internal/config"
 )
 
 // SMTP sends each message as one email to all recipients.

@@ -9,16 +9,22 @@ import (
 	"strings"
 	"time"
 
-	"hetzner-traffic-warnings/internal/config"
-	"hetzner-traffic-warnings/internal/notify"
-	"hetzner-traffic-warnings/internal/robot"
-	"hetzner-traffic-warnings/internal/state"
-	"hetzner-traffic-warnings/internal/warn"
+	"github.com/2called-chaos/hetzner-traffic-warnings/internal/config"
+	"github.com/2called-chaos/hetzner-traffic-warnings/internal/notify"
+	"github.com/2called-chaos/hetzner-traffic-warnings/internal/robot"
+	"github.com/2called-chaos/hetzner-traffic-warnings/internal/state"
+	"github.com/2called-chaos/hetzner-traffic-warnings/internal/warn"
 )
 
 // maxLookback caps how far back one run looks; each day in the window costs
 // one /traffic request (200 per hour allowed).
 const maxLookback = 24 * time.Hour
+
+// defaultDelay is how long after an hour ends this tool trusts Robot's
+// traffic data for it. Until Robot publishes an hour (measured: about 12
+// minutes after it ends, all at once) it reads as 0. Robot's own Warnings
+// went out at :30.
+const defaultDelay = 30 * time.Minute
 
 // failureAlertAfter is how many failed runs in a row trigger the one failure
 // email (state file only).
@@ -27,7 +33,8 @@ const failureAlertAfter = 3
 func runCheck(ctx context.Context, args []string, d Deps) error {
 	fs := newFlagSet("check", d)
 	dryRun := fs.Bool("dry-run", false, "print the Warnings instead of sending them; leaves the state file alone")
-	lookback := fs.Duration("lookback", time.Hour, "warn about hours that ended within this long before now (max 24h); match it to the schedule. With a state file the window starts at the last successful run instead, unless this is given")
+	lookback := fs.Duration("lookback", time.Hour, "warn about hours that ended within this long before now minus --delay (max 24h); match it to the schedule. With a state file the window starts where the last successful run stopped, unless this is given")
+	delay := fs.Duration("delay", defaultDelay, "only look at hours that ended at least this long ago, so Robot's data for them is complete")
 	cfgPath := configFlag(fs)
 	positional, err := parseInterspersed(fs, args)
 	if err != nil {
@@ -38,6 +45,9 @@ func runCheck(ctx context.Context, args []string, d Deps) error {
 	}
 	if *lookback <= 0 || *lookback > maxLookback {
 		return usageError{fmt.Sprintf("--lookback must be between 0 and %s, got %s", maxLookback, *lookback)}
+	}
+	if *delay < 0 || *delay > 6*time.Hour {
+		return usageError{fmt.Sprintf("--delay must be between 0 and 6h, got %s", *delay)}
 	}
 	lookbackGiven := false
 	fs.Visit(func(f *flag.Flag) { lookbackGiven = lookbackGiven || f.Name == "lookback" })
@@ -55,9 +65,11 @@ func runCheck(ctx context.Context, args []string, d Deps) error {
 		}
 	}
 	now := d.Now().In(robot.Location)
+	// The window ends where Robot's data is complete.
+	until := now.Add(-*delay)
 
 	if cfg.StateFile == "" {
-		window := warn.Window{From: now.Add(-*lookback), To: now}
+		window := warn.Window{From: until.Add(-*lookback), To: until}
 		return check(ctx, cfg, d, notifier, window, nil)
 	}
 
@@ -65,17 +77,17 @@ func runCheck(ctx context.Context, args []string, d Deps) error {
 	if err != nil {
 		return err
 	}
-	window := warn.Window{From: now.Add(-*lookback), To: now}
+	window := warn.Window{From: until.Add(-*lookback), To: until}
 	if st.NextFrom != nil && !lookbackGiven {
 		// Catch up since the last successful run, at most maxLookback.
 		window.From = st.NextFrom.In(robot.Location)
-		if earliest := now.Add(-maxLookback); window.From.Before(earliest) {
+		if earliest := until.Add(-maxLookback); window.From.Before(earliest) {
 			fmt.Fprintf(d.Stderr, "note: hours since %s were not checked yet; catching up only the last %s\n",
 				window.From.Format("2006-01-02 15:04 MST"), maxLookback)
 			window.From = earliest
 		}
-		if window.From.After(now) {
-			window.From = now
+		if window.From.After(until) {
+			window.From = until
 		}
 	}
 	if *dryRun {
@@ -84,7 +96,7 @@ func runCheck(ctx context.Context, args []string, d Deps) error {
 
 	runErr := check(ctx, cfg, d, notifier, window, st)
 	if runErr == nil {
-		st.Succeeded(now)
+		st.Succeeded(now, until)
 	} else {
 		st.Failed(window.From)
 		if st.FailedRuns >= failureAlertAfter && !st.FailureAlertSent {

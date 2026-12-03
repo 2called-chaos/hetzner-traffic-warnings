@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"hetzner-traffic-warnings/internal/app"
+	"github.com/2called-chaos/hetzner-traffic-warnings/internal/app"
 )
 
 // Config for server web-1 (fixture server.json): .10 monitored, .11 disabled,

@@ -1,0 +1,33 @@
+# hetzner-traffic-warnings config. Start from `hetzner-traffic-warnings export`,
+# which fills in your addresses and Robot's current limits.
+
+# Remember sent Warnings and catch up after missed runs. Needs a disk that
+# persists between runs; leave out to run stateless with `check --lookback`.
+state_file = "/var/lib/hetzner-traffic-warnings/state.json"
+
+# Where Warnings are emailed. The password comes only from $HTW_SMTP_PASSWORD.
+[smtp]
+host     = "smtp.example.com"
+port     = 587                      # default: 587 for starttls, 465 for tls, 25 for none
+tls      = "starttls"               # starttls (default), tls or none
+username = "traffic@example.com"    # leave out if the server needs no login
+from     = "Traffic Warnings <traffic@example.com>"
+to       = ["ops@example.com", "oncall@example.com"]
+
+# One [[address]] per Monitored Address: an IP, or a subnet with its network
+# address and prefix length. Limits: hourly and daily usually in MB, monthly in
+# GB (MB, GB and TB all work); 1 GB = 1024 MB, as in Robot. Leave out a limit
+# to have none for that period.
+
+# Server 1000001 web-1
+[[address]]
+address = "192.0.2.10"
+label   = "web-1 public"            # optional, shown in Warnings
+hourly  = "3000MB"
+daily   = "10000MB"
+monthly = "50GB"
+
+[[address]]
+address = "2001:db8:10::/64"
+enabled = false                     # keep it listed but don't warn
+daily   = "5000MB"

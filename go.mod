@@ -1,4 +1,4 @@
-module hetzner-traffic-warnings
+module github.com/2called-chaos/hetzner-traffic-warnings
 
 go 1.27.4
 

@@ -1,0 +1,12 @@
+[Unit]
+Description=Hourly Hetzner traffic limit warnings
+Documentation=https://github.com/2called-chaos/hetzner-traffic-warnings
+
+[Timer]
+# Robot publishes an hour's traffic some minutes after it ends; see the README.
+OnCalendar=*-*-* *:40:00
+# Catch up after the machine was off; the state file covers the missed hours.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

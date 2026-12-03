@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"hetzner-traffic-warnings/internal/app"
+	"github.com/2called-chaos/hetzner-traffic-warnings/internal/app"
 )
 
 func TestServersTable(t *testing.T) {

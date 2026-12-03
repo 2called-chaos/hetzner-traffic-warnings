@@ -14,12 +14,12 @@ import (
 	"sync"
 	"testing"
 
-	"hetzner-traffic-warnings/internal/app"
+	"github.com/2called-chaos/hetzner-traffic-warnings/internal/app"
 )
 
 // At 19:10 on 2 Dec, .11 went over its hourly, daily and monthly limits in
 // the same hour.
-const sendTime = "2026-12-02 19:10"
+const sendTime = "2026-12-02 19:40"
 
 func TestCheckEmailsEachWarning(t *testing.T) {
 	h := checkHarness(t, at(sendTime))
@@ -110,7 +110,7 @@ func TestCheckEmailWithoutLabelOrServerName(t *testing.T) {
 }
 
 func TestCheckNoServerCallWithoutWarnings(t *testing.T) {
-	h := checkHarness(t, at("2026-12-03 10:10"))
+	h := checkHarness(t, at("2026-12-03 10:40"))
 
 	r := h.run("check")
 

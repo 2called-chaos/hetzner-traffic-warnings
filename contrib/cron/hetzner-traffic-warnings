@@ -1,0 +1,7 @@
+# /etc/cron.d/hetzner-traffic-warnings: hourly traffic limit check.
+# Robot publishes an hour's traffic some minutes after it ends; see the README.
+# The env file holds the secrets (HETZNER_ROBOT_USER, HETZNER_ROBOT_PASSWORD,
+# HTW_SMTP_PASSWORD) and must be readable by the user below only.
+# Failures exit non-zero; cron mails stderr to MAILTO.
+MAILTO=root
+40 * * * *  htw  set -a; . /etc/hetzner-traffic-warnings/env; set +a; HTW_CONFIG_FILE=/etc/hetzner-traffic-warnings/config.toml /usr/local/bin/hetzner-traffic-warnings check
