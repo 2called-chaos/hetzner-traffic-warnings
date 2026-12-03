@@ -6,10 +6,14 @@
 
 **Status:** ready-for-agent
 
-- [ ] `servers` lists every Server with number, name, product, datacentre, main IPv4 and IPv6 network
-- [ ] Cancelled Servers are shown with their end date
-- [ ] `--json` prints machine-readable output
-- [ ] The Robot user and password are read only from environment variables; a missing one gives a clear error
-- [ ] 401 says the credentials are wrong (and that Robot blocks the IP after 3 failed logins); 403 `RATE_LIMIT_EXCEEDED` says the run was rate-limited; both exit non-zero
-- [ ] Tests run the command against a fake Robot API, with the fixed clock and the recording notifier available, and check only stdout, stderr and exit code
-- [ ] Recordings are based on real responses, with made-up IPs and names
+- [x] `servers` lists every Server with number, name, product, datacentre, main IPv4 and IPv6 network
+- [x] Cancelled Servers are shown with their end date
+- [x] `--json` prints machine-readable output
+- [x] The Robot user and password are read only from environment variables; a missing one gives a clear error
+- [x] 401 says the credentials are wrong (and that Robot blocks the IP after 3 failed logins); 403 `RATE_LIMIT_EXCEEDED` says the run was rate-limited; both exit non-zero
+- [x] Tests run the command against a fake Robot API, with the fixed clock and the recording notifier available, and check only stdout, stderr and exit code
+- [x] Recordings are based on real responses, with made-up IPs and names
+
+## Comments
+
+- Done on branch `01-skeleton-and-servers`. Checked live: `servers` and `servers --json` list the real account correctly. The account has no cancelled server, so the `GET /server/{n}/cancellation` response format (`cancellation.cancellation_date`) comes from the docs and is only covered by a hand-written fixture. The Go module path is a placeholder (`hetzner-traffic-warnings`) until the public repo exists (ticket 08).
