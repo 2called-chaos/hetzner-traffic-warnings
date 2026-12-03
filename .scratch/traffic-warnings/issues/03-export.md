@@ -6,9 +6,13 @@
 
 **Status:** ready-for-agent
 
-- [ ] Output is valid TOML that loads with the config loader from 02 without changes
-- [ ] Limits carry over with explicit units; `traffic_warnings=false` becomes `enabled = false`
-- [ ] Subnets are exported with their prefix
-- [ ] `--server` (by number or name, repeatable) filters by Server
-- [ ] `--only-missing` leaves out addresses already in the config
-- [ ] When the limit fields are missing from the API response, the address is exported with a comment and no limits instead of failing
+- [x] Output is valid TOML that loads with the config loader from 02 without changes
+- [x] Limits carry over with explicit units; `traffic_warnings=false` becomes `enabled = false`
+- [x] Subnets are exported with their prefix
+- [x] `--server` (by number or name, repeatable) filters by Server
+- [x] `--only-missing` leaves out addresses already in the config
+- [x] When the limit fields are missing from the API response, the address is exported with a comment and no limits instead of failing
+
+## Comments
+
+- Done on branch `03-export` (stacked on 02). Output is grouped per Server with a `# Server <number> <name>` comment. A Robot limit of 0 is treated as "no limit" and left out. After the cut-off each address is exported as enabled, with commented example limits. Checked live: the export matches the limits in Robot's IP tab exactly and loads back without changes.

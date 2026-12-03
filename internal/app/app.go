@@ -52,6 +52,8 @@ const usage = `Usage: hetzner-traffic-warnings <command> [flags]
 Commands:
   servers               List the account's servers
   addresses <server>    List a server's IPs and subnets and whether the config covers them
+  export                Print the account's addresses and Robot's limits as config TOML
+                        [--server <number|name>]... [--only-missing]
 
 The config is read from --config <path>, else from the file named by
 $HTW_CONFIG_FILE, else from the TOML document in $HTW_CONFIG.
@@ -84,6 +86,8 @@ func run(ctx context.Context, args []string, d Deps) error {
 		return runServers(ctx, args[1:], d)
 	case "addresses":
 		return runAddresses(ctx, args[1:], d)
+	case "export":
+		return runExport(ctx, args[1:], d)
 	case "help", "-h", "--help":
 		fmt.Fprint(d.Stdout, usage)
 		return nil
