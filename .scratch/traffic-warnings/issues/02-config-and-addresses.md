@@ -6,10 +6,14 @@
 
 **Status:** ready-for-agent
 
-- [ ] Config loads from a file given by flag, from a file given by environment variable, and from `HTW_CONFIG`
-- [ ] Limits are written with units (`3000MB`, `50GB`); 1 GB = 1024 MB; a missing Limit Period means no limit for it
-- [ ] Invalid config (bad unit, duplicate address, unknown key) gives a clear error and exits non-zero
-- [ ] `addresses` accepts a Server number or name; an unknown one gives a clear error
-- [ ] Each address (IPs and subnets, with prefix) is marked monitored, disabled or not in config
-- [ ] `--json` prints machine-readable output
-- [ ] The config has no place for secrets
+- [x] Config loads from a file given by flag, from a file given by environment variable, and from `HTW_CONFIG`
+- [x] Limits are written with units (`3000MB`, `50GB`); 1 GB = 1024 MB; a missing Limit Period means no limit for it
+- [x] Invalid config (bad unit, duplicate address, unknown key) gives a clear error and exits non-zero
+- [x] `addresses` accepts a Server number or name; an unknown one gives a clear error
+- [x] Each address (IPs and subnets, with prefix) is marked monitored, disabled or not in config
+- [x] `--json` prints machine-readable output
+- [x] The config has no place for secrets
+
+## Comments
+
+- Done on branch `02-config-and-addresses` (stacked on 01). Config sources, in order: `--config <path>`, `$HTW_CONFIG_FILE`, `$HTW_CONFIG`. `enabled` defaults to true. Units MB, GB and TB, case-insensitive, decimals allowed. Addresses are normalised (e.g. upper-case IPv6), and a subnet with host bits set is rejected with the corrected form. Without any config, `addresses` still works and marks everything "not in config" with a note on stderr. Flags may come before or after the server argument. Checked live against the real account.

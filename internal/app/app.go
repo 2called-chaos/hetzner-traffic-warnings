@@ -9,8 +9,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"time"
 
+	"hetzner-traffic-warnings/internal/config"
 	"hetzner-traffic-warnings/internal/robot"
 )
 
@@ -19,6 +21,8 @@ import (
 const (
 	EnvRobotUser     = "HETZNER_ROBOT_USER"
 	EnvRobotPassword = "HETZNER_ROBOT_PASSWORD"
+	EnvConfigFile    = "HTW_CONFIG_FILE" // path to the TOML config
+	EnvConfig        = "HTW_CONFIG"      // the whole TOML config as a value
 )
 
 // Notifier sends a message to the configured recipients.
@@ -46,7 +50,11 @@ func (e usageError) Error() string { return e.msg }
 const usage = `Usage: hetzner-traffic-warnings <command> [flags]
 
 Commands:
-  servers      List the account's servers
+  servers               List the account's servers
+  addresses <server>    List a server's IPs and subnets and whether the config covers them
+
+The config is read from --config <path>, else from the file named by
+$HTW_CONFIG_FILE, else from the TOML document in $HTW_CONFIG.
 `
 
 // Run runs one command and returns the process exit code.
@@ -74,6 +82,8 @@ func run(ctx context.Context, args []string, d Deps) error {
 	switch args[0] {
 	case "servers":
 		return runServers(ctx, args[1:], d)
+	case "addresses":
+		return runAddresses(ctx, args[1:], d)
 	case "help", "-h", "--help":
 		fmt.Fprint(d.Stdout, usage)
 		return nil
@@ -101,4 +111,47 @@ func robotClient(d Deps) (*robot.Client, error) {
 		return nil, fmt.Errorf("missing environment variable(s) %v: set them to a Robot webservice user (Robot → Settings → Web service and app settings)", missing)
 	}
 	return &robot.Client{BaseURL: d.RobotBaseURL, User: user, Password: password, HTTP: d.HTTPClient}, nil
+}
+
+// configFlag registers --config on fs.
+func configFlag(fs *flag.FlagSet) *string {
+	return fs.String("config", "", "path to the TOML config (default: $"+EnvConfigFile+", else $"+EnvConfig+")")
+}
+
+// loadConfig loads the config from --config, $HTW_CONFIG_FILE or $HTW_CONFIG,
+// in that order. ok is false when none of them is set.
+func loadConfig(flagPath string, d Deps) (cfg *config.Config, ok bool, err error) {
+	path := flagPath
+	if path == "" {
+		path = d.Getenv(EnvConfigFile)
+	}
+	if path != "" {
+		doc, err := os.ReadFile(path)
+		if err != nil {
+			return nil, false, fmt.Errorf("reading config: %w", err)
+		}
+		cfg, err := config.Parse(path, string(doc))
+		return cfg, err == nil, err
+	}
+	if doc := d.Getenv(EnvConfig); doc != "" {
+		cfg, err := config.Parse("$"+EnvConfig, doc)
+		return cfg, err == nil, err
+	}
+	return &config.Config{}, false, nil
+}
+
+// parseInterspersed parses flags that may appear before or after positional
+// arguments (the flag package alone stops at the first positional one).
+func parseInterspersed(fs *flag.FlagSet, args []string) ([]string, error) {
+	var positional []string
+	for {
+		if err := fs.Parse(args); err != nil {
+			return nil, err
+		}
+		if fs.NArg() == 0 {
+			return positional, nil
+		}
+		positional = append(positional, fs.Arg(0))
+		args = fs.Args()[1:]
+	}
 }
