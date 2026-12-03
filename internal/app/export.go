@@ -135,9 +135,13 @@ func writeAddress(w io.Writer, a robot.AccountAddress) {
 	fmt.Fprintln(w)
 }
 
-// smtpTemplate is a commented-out [smtp] table for a new config. It must
-// come before the first [[address]], as TOML tables do.
+// smtpTemplate is a commented-out state_file and [smtp] table for a new
+// config. It must come before the first [[address]], as TOML requires.
 const smtpTemplate = `
+# Remember sent Warnings and catch up after missed runs (needs a disk that
+# persists between runs; leave out to run stateless with --lookback).
+# state_file = "/var/lib/hetzner-traffic-warnings/state.json"
+
 # Where Warnings are emailed. The password comes only from $` + EnvSMTPPassword + `.
 # [smtp]
 # host     = "smtp.example.com"

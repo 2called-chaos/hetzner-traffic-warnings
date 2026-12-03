@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"strings"
@@ -10,6 +12,7 @@ import (
 	"hetzner-traffic-warnings/internal/config"
 	"hetzner-traffic-warnings/internal/notify"
 	"hetzner-traffic-warnings/internal/robot"
+	"hetzner-traffic-warnings/internal/state"
 	"hetzner-traffic-warnings/internal/warn"
 )
 
@@ -17,10 +20,14 @@ import (
 // one /traffic request (200 per hour allowed).
 const maxLookback = 24 * time.Hour
 
+// failureAlertAfter is how many failed runs in a row trigger the one failure
+// email (state file only).
+const failureAlertAfter = 3
+
 func runCheck(ctx context.Context, args []string, d Deps) error {
 	fs := newFlagSet("check", d)
-	dryRun := fs.Bool("dry-run", false, "print the Warnings instead of sending them")
-	lookback := fs.Duration("lookback", time.Hour, "warn about hours that ended within this long before now; match it to the schedule (max 24h)")
+	dryRun := fs.Bool("dry-run", false, "print the Warnings instead of sending them; leaves the state file alone")
+	lookback := fs.Duration("lookback", time.Hour, "warn about hours that ended within this long before now (max 24h); match it to the schedule. With a state file the window starts at the last successful run instead, unless this is given")
 	cfgPath := configFlag(fs)
 	positional, err := parseInterspersed(fs, args)
 	if err != nil {
@@ -32,6 +39,8 @@ func runCheck(ctx context.Context, args []string, d Deps) error {
 	if *lookback <= 0 || *lookback > maxLookback {
 		return usageError{fmt.Sprintf("--lookback must be between 0 and %s, got %s", maxLookback, *lookback)}
 	}
+	lookbackGiven := false
+	fs.Visit(func(f *flag.Flag) { lookbackGiven = lookbackGiven || f.Name == "lookback" })
 	cfg, haveCfg, err := loadConfig(*cfgPath, d)
 	if err != nil {
 		return err
@@ -45,14 +54,62 @@ func runCheck(ctx context.Context, args []string, d Deps) error {
 			return err
 		}
 	}
+	now := d.Now().In(robot.Location)
+
+	if cfg.StateFile == "" {
+		window := warn.Window{From: now.Add(-*lookback), To: now}
+		return check(ctx, cfg, d, notifier, window, nil)
+	}
+
+	st, err := state.Load(cfg.StateFile)
+	if err != nil {
+		return err
+	}
+	window := warn.Window{From: now.Add(-*lookback), To: now}
+	if st.NextFrom != nil && !lookbackGiven {
+		// Catch up since the last successful run, at most maxLookback.
+		window.From = st.NextFrom.In(robot.Location)
+		if earliest := now.Add(-maxLookback); window.From.Before(earliest) {
+			fmt.Fprintf(d.Stderr, "note: hours since %s were not checked yet; catching up only the last %s\n",
+				window.From.Format("2006-01-02 15:04 MST"), maxLookback)
+			window.From = earliest
+		}
+		if window.From.After(now) {
+			window.From = now
+		}
+	}
+	if *dryRun {
+		return check(ctx, cfg, d, nil, window, st)
+	}
+
+	runErr := check(ctx, cfg, d, notifier, window, st)
+	if runErr == nil {
+		st.Succeeded(now)
+	} else {
+		st.Failed(window.From)
+		if st.FailedRuns >= failureAlertAfter && !st.FailureAlertSent {
+			subject, body := failureMessage(st.FailedRuns, runErr, st.LastSuccess)
+			if err := notifier.Send(ctx, subject, body); err != nil {
+				fmt.Fprintf(d.Stderr, "note: could not send the failure email either: %v\n", err)
+			} else {
+				st.FailureAlertSent = true
+			}
+		}
+	}
+	if err := st.Save(cfg.StateFile); err != nil {
+		return errors.Join(runErr, err)
+	}
+	return runErr
+}
+
+// check finds the Warnings due in window and prints them (notifier nil, i.e.
+// --dry-run) or sends them. With st, Warnings already sent are skipped and
+// newly sent ones are recorded in st (the caller saves it).
+func check(ctx context.Context, cfg *config.Config, d Deps, notifier Notifier, window warn.Window, st *state.State) error {
 	client, err := robotClient(d)
 	if err != nil {
 		return err
 	}
-
-	now := d.Now().In(robot.Location)
-	window := warn.Window{From: now.Add(-*lookback), To: now}
-
 	accountAddrs, err := client.Addresses(ctx)
 	if err != nil {
 		return err
@@ -69,10 +126,22 @@ func runCheck(ctx context.Context, args []string, d Deps) error {
 	if err != nil {
 		return err
 	}
-	warnings := warn.Find(cfg.Addresses, traffic, window)
-	fmt.Fprintf(d.Stderr, "checked %d address(es) for limits crossed in hours ending %s – %s: %d Warning(s)\n",
-		len(monitored), window.From.Format("2006-01-02 15:04"), window.To.Format("2006-01-02 15:04 MST"), len(warnings))
-	if *dryRun {
+	var warnings []warn.Warning
+	skipped := 0
+	for _, w := range warn.Find(cfg.Addresses, traffic, window) {
+		if st != nil && st.WasSent(w.Address.Address, string(w.Kind), w.WindowStart) {
+			skipped++
+			continue
+		}
+		warnings = append(warnings, w)
+	}
+	alreadySent := ""
+	if skipped > 0 {
+		alreadySent = fmt.Sprintf(" (and %d sent before)", skipped)
+	}
+	fmt.Fprintf(d.Stderr, "checked %d address(es) for limits crossed in hours ending %s – %s: %d Warning(s)%s\n",
+		len(monitored), window.From.Format("2006-01-02 15:04"), window.To.Format("2006-01-02 15:04 MST"), len(warnings), alreadySent)
+	if notifier == nil {
 		for _, w := range warnings {
 			fmt.Fprintln(d.Stdout, describe(w))
 		}
@@ -87,6 +156,10 @@ func runCheck(ctx context.Context, args []string, d Deps) error {
 		subject, body := message(w, servers[w.Address.Address])
 		if err := notifier.Send(ctx, subject, body); err != nil {
 			failed = append(failed, fmt.Sprintf("  %s\n    %v", describe(w), err))
+			continue
+		}
+		if st != nil {
+			st.MarkSent(w.Address.Address, string(w.Kind), w.WindowStart, d.Now())
 		}
 	}
 	fmt.Fprintf(d.Stderr, "sent %d of %d Warning(s)\n", len(warnings)-len(failed), len(warnings))

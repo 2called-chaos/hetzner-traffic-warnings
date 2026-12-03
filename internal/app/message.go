@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
+	"hetzner-traffic-warnings/internal/robot"
 	"hetzner-traffic-warnings/internal/warn"
 )
 
@@ -56,6 +58,34 @@ func message(w warn.Warning, srv server) (subject, body string) {
 	b.WriteString("You get one Warning per Limit Period, in the hour the limit is first crossed.\n")
 	b.WriteString("\n-- \nhetzner-traffic-warnings\n")
 	return subject, b.String()
+}
+
+// failureMessage is the one email sent when runs keep failing.
+func failureMessage(failedRuns int, err error, lastSuccess *time.Time) (subject, body string) {
+	subject = fmt.Sprintf("[traffic] check failed %d times in a row", failedRuns)
+	last := "never"
+	if lastSuccess != nil {
+		last = lastSuccess.In(robot.Location).Format("2006-01-02 15:04 MST")
+	}
+	body = fmt.Sprintf(`hetzner-traffic-warnings has failed %d runs in a row, so Traffic Limits
+are not being watched.
+
+Last successful run: %s
+Latest error:
+
+%s
+
+Once a run succeeds again, it catches up on the last 24 hours at most.
+There will be no further failure email until then.
+
+-- 
+hetzner-traffic-warnings
+`, failedRuns, last, indent(err.Error()))
+	return subject, body
+}
+
+func indent(s string) string {
+	return "    " + strings.ReplaceAll(s, "\n", "\n    ")
 }
 
 // trimFloat formats f with at most prec decimals, without trailing zeros.

@@ -21,6 +21,8 @@ const MBPerGB = 1024
 
 // Config is the whole configuration.
 type Config struct {
+	// StateFile is the path of the state file; empty means stateless.
+	StateFile string
 	// SMTP is nil when the config has no [smtp] table.
 	SMTP      *SMTP
 	Addresses []Address
@@ -127,8 +129,9 @@ type fileSMTP struct {
 }
 
 type file struct {
-	SMTP    *fileSMTP     `toml:"smtp"`
-	Address []fileAddress `toml:"address"`
+	StateFile string        `toml:"state_file"`
+	SMTP      *fileSMTP     `toml:"smtp"`
+	Address   []fileAddress `toml:"address"`
 }
 
 // Parse parses a TOML document. source names it in error messages.
@@ -146,7 +149,7 @@ func Parse(source, doc string) (*Config, error) {
 		return nil, fmt.Errorf("config %s: unknown key(s): %s", source, strings.Join(keys, ", "))
 	}
 
-	cfg := &Config{}
+	cfg := &Config{StateFile: strings.TrimSpace(f.StateFile)}
 	var errs []error
 	if f.SMTP != nil {
 		smtp, err := parseSMTP(*f.SMTP)
