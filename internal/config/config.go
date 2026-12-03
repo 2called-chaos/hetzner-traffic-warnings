@@ -35,7 +35,7 @@ type Address struct {
 
 // Find returns the configured address matching addr (compared canonically).
 func (c *Config) Find(addr string) (Address, bool) {
-	key, err := canonical(addr)
+	key, err := Canonical(addr)
 	if err != nil {
 		return Address{}, false
 	}
@@ -124,7 +124,7 @@ func Parse(source, doc string) (*Config, error) {
 			continue
 		}
 		where = fmt.Sprintf("config %s: address %q", source, fa.Address)
-		addr, err := canonical(fa.Address)
+		addr, err := Canonical(fa.Address)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", where, err))
 			continue
@@ -158,9 +158,9 @@ func Parse(source, doc string) (*Config, error) {
 	return cfg, nil
 }
 
-// canonical normalises an IP or subnet so "2001:DB8::/64" and "2001:db8::/64"
+// Canonical normalises an IP or subnet so "2001:DB8::/64" and "2001:db8::/64"
 // compare equal. Subnets must be given with their network address.
-func canonical(s string) (string, error) {
+func Canonical(s string) (string, error) {
 	s = strings.TrimSpace(s)
 	if strings.Contains(s, "/") {
 		p, err := netip.ParsePrefix(s)

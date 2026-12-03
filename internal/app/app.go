@@ -50,6 +50,8 @@ func (e usageError) Error() string { return e.msg }
 const usage = `Usage: hetzner-traffic-warnings <command> [flags]
 
 Commands:
+  check                 Look for Traffic Limits crossed in the last hour(s) and warn
+                        [--dry-run] [--lookback 1h]
   servers               List the account's servers
   addresses <server>    List a server's IPs and subnets and whether the config covers them
   export                Print the account's addresses and Robot's limits as config TOML
@@ -88,6 +90,8 @@ func run(ctx context.Context, args []string, d Deps) error {
 		return runAddresses(ctx, args[1:], d)
 	case "export":
 		return runExport(ctx, args[1:], d)
+	case "check":
+		return runCheck(ctx, args[1:], d)
 	case "help", "-h", "--help":
 		fmt.Fprint(d.Stdout, usage)
 		return nil

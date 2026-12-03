@@ -5,6 +5,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sync"
@@ -23,12 +24,15 @@ const (
 	testPassword = "secret"
 )
 
-// fakeRobot replays recorded JSON responses keyed by "METHOD /path".
+// fakeRobot replays recorded JSON responses keyed by "METHOD /path"; for
+// POST /traffic the key also has the query type and start, e.g.
+// "POST /traffic day 2026-12-03T00".
 type fakeRobot struct {
 	t      *testing.T
 	mu     sync.Mutex
 	routes map[string]fakeResponse
 	calls  []string
+	forms  []url.Values // form of each POST, in order
 }
 
 type fakeResponse struct {
@@ -48,8 +52,19 @@ func (f *fakeRobot) on(methodPath string, status int, fixture string) *fakeRobot
 
 func (f *fakeRobot) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	key := r.Method + " " + r.URL.Path
+	if r.Method == http.MethodPost {
+		if err := r.ParseForm(); err != nil {
+			f.t.Errorf("fake Robot: bad form: %v", err)
+		}
+		if r.URL.Path == "/traffic" {
+			key += " " + r.PostForm.Get("type") + " " + r.PostForm.Get("from")
+		}
+	}
 	f.mu.Lock()
 	f.calls = append(f.calls, key)
+	if r.Method == http.MethodPost {
+		f.forms = append(f.forms, r.PostForm)
+	}
 	f.mu.Unlock()
 	if u, p, ok := r.BasicAuth(); !ok || u != testUser || p != testPassword {
 		w.WriteHeader(http.StatusUnauthorized)
