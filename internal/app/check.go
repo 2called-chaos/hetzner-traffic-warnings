@@ -59,20 +59,12 @@ func runCheck(ctx context.Context, args []string, d Deps) error {
 			monitored = append(monitored, a.Address)
 		}
 	}
-	var hours []robot.HourUsage
-	if len(monitored) > 0 {
-		// Hours that end within (From, To] start within (From-1h, To-1h].
-		for day := midnight(window.From.Add(-time.Hour)); !day.After(window.To.Add(-time.Hour)); day = day.AddDate(0, 0, 1) {
-			h, err := client.HourlyTraffic(ctx, day, monitored)
-			if err != nil {
-				return err
-			}
-			hours = append(hours, h...)
-		}
+	traffic, err := fetchTraffic(ctx, client, cfg, monitored, window)
+	if err != nil {
+		return err
 	}
-
-	warnings := warn.Find(cfg.Addresses, hours, window)
-	fmt.Fprintf(d.Stderr, "checked %d address(es) for hours ending %s – %s: %d Warning(s)\n",
+	warnings := warn.Find(cfg.Addresses, traffic, window)
+	fmt.Fprintf(d.Stderr, "checked %d address(es) for limits crossed in hours ending %s – %s: %d Warning(s)\n",
 		len(monitored), window.From.Format("2006-01-02 15:04"), window.To.Format("2006-01-02 15:04 MST"), len(warnings))
 	if *dryRun {
 		for _, w := range warnings {
@@ -86,6 +78,62 @@ func runCheck(ctx context.Context, args []string, d Deps) error {
 		}
 	}
 	return nil
+}
+
+// fetchTraffic gets what warn.Find needs for window: the hours of every day
+// with an hour ending in the window, and, when a monthly limit is set, the
+// per-day Usage of those days' months up to the day before. That is one
+// request per day plus one per month.
+func fetchTraffic(ctx context.Context, client *robot.Client, cfg *config.Config, monitored []string, window warn.Window) (warn.Traffic, error) {
+	var t warn.Traffic
+	if len(monitored) == 0 {
+		return t, nil
+	}
+	var days []time.Time
+	// Hours that end within (From, To] start within (From-1h, To-1h].
+	for day := midnight(window.From.Add(-time.Hour)); !day.After(window.To.Add(-time.Hour)); day = day.AddDate(0, 0, 1) {
+		days = append(days, day)
+		h, err := client.HourlyTraffic(ctx, day, monitored)
+		if err != nil {
+			return t, err
+		}
+		t.Hours = append(t.Hours, h...)
+	}
+	if !anyMonthly(cfg) {
+		return t, nil
+	}
+	// The last day before each window day, per month; a window day on the
+	// 1st needs nothing.
+	var lastBefore []time.Time
+	for _, day := range days {
+		if day.Day() == 1 {
+			continue
+		}
+		prev := day.AddDate(0, 0, -1)
+		if n := len(lastBefore); n > 0 && lastBefore[n-1].Month() == prev.Month() {
+			lastBefore[n-1] = prev
+		} else {
+			lastBefore = append(lastBefore, prev)
+		}
+	}
+	for _, to := range lastBefore {
+		from := time.Date(to.Year(), to.Month(), 1, 0, 0, 0, 0, to.Location())
+		d, err := client.DailyTraffic(ctx, from, to, monitored)
+		if err != nil {
+			return t, err
+		}
+		t.Days = append(t.Days, d...)
+	}
+	return t, nil
+}
+
+func anyMonthly(cfg *config.Config) bool {
+	for _, a := range cfg.Addresses {
+		if a.Enabled && a.Monthly != nil {
+			return true
+		}
+	}
+	return false
 }
 
 func midnight(t time.Time) time.Time {

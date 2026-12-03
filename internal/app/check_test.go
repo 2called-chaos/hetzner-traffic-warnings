@@ -54,6 +54,9 @@ func checkHarness(t *testing.T, now time.Time) *harness {
 	for _, day := range []string{"2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03"} {
 		h.robot.on("POST /traffic day "+day+"T00", 200, "traffic_day_"+day+".json")
 	}
+	for _, span := range [][2]string{{"2026-11-01", "2026-11-29"}, {"2026-12-01", "2026-12-01"}, {"2026-12-01", "2026-12-02"}} {
+		h.robot.on("POST /traffic month "+span[0]+".."+span[1], 200, "traffic_month_"+span[0]+"_"+span[1]+".json")
+	}
 	return h
 }
 
@@ -97,8 +100,9 @@ func TestCheckHourlyMatchesRobotEmail(t *testing.T) {
 	if strings.Join(lines, "\n") != strings.Join(want, "\n") {
 		t.Errorf("got:\n%s\nwant:\n%s", strings.Join(lines, "\n"), strings.Join(want, "\n"))
 	}
-	if calls := trafficCalls(h); len(calls) != 1 {
-		t.Errorf("want one traffic request, got %v", calls)
+	want = []string{"POST /traffic day 2026-12-03T00", "POST /traffic month 2026-12-01..2026-12-02"}
+	if calls := trafficCalls(h); strings.Join(calls, ",") != strings.Join(want, ",") {
+		t.Errorf("want one request for today's hours and one for the month so far, got %v", calls)
 	}
 	if len(h.notifier.sent) != 0 {
 		t.Errorf("--dry-run must not send, sent %v", h.notifier.sent)
@@ -159,8 +163,9 @@ func TestCheckLookbackSpanningTwoDays(t *testing.T) {
 	h.run("check", "--dry-run", "--lookback", "4h")
 
 	calls := trafficCalls(h)
-	if len(calls) != 2 || !strings.HasSuffix(calls[0], "2026-12-02T00") || !strings.HasSuffix(calls[1], "2026-12-03T00") {
-		t.Errorf("want one request per day, got %v", calls)
+	want := []string{"POST /traffic day 2026-12-02T00", "POST /traffic day 2026-12-03T00", "POST /traffic month 2026-12-01..2026-12-02"}
+	if strings.Join(calls, ",") != strings.Join(want, ",") {
+		t.Errorf("want one request per day plus one for the month, got %v", calls)
 	}
 }
 
@@ -254,5 +259,108 @@ func TestCheckUsageErrors(t *testing.T) {
 	h = checkHarness(t, at("2026-12-03 15:10"))
 	if r := h.run("check", "--dry-run", "--lookback", "25h"); r.code != 2 {
 		t.Errorf("lookback too long: got %d: %s", r.code, r.stderr)
+	}
+}
+
+// robotEmails2and3Dec are the Warnings Robot emailed for 2–3 Dec 2026, as
+// check describes them. The monthly one is ours: Robot only checks finished
+// days and sent it at 02:30 on 3 Dec; we warn within the hour of crossing.
+var robotEmails2and3Dec = []string{
+	"192.0.2.11 (lukas) over hourly limit 2026-12-02 18:00–19:00: 20380.1 MB / 3000 MB (in 203.1 MB, out 20177.0 MB)",
+	"192.0.2.11 (lukas) over daily limit 2026-12-02 00:00–19:00: 27884.3 MB / 10000 MB (in 660.4 MB, out 27224.0 MB)",
+	"192.0.2.11 (lukas) over monthly limit 2026-12-01 00:00 – 2026-12-02 19:00: 54.75 GB / 50 GB (in 1.30 GB, out 53.46 GB)",
+	"192.0.2.11 (lukas) over daily limit 2026-12-03 00:00–09:00: 10823.1 MB / 10000 MB (in 721.8 MB, out 10101.2 MB)",
+	"192.0.2.11 (lukas) over hourly limit 2026-12-03 11:00–12:00: 3198.4 MB / 3000 MB (in 178.8 MB, out 3019.6 MB)",
+	"192.0.2.11 (lukas) over hourly limit 2026-12-03 12:00–13:00: 3134.6 MB / 3000 MB (in 204.3 MB, out 2930.3 MB)",
+	"192.0.2.11 (lukas) over hourly limit 2026-12-03 13:00–14:00: 3685.7 MB / 3000 MB (in 200.0 MB, out 3485.7 MB)",
+	"192.0.2.11 (lukas) over hourly limit 2026-12-03 14:00–15:00: 3687.8 MB / 3000 MB (in 203.3 MB, out 3484.6 MB)",
+}
+
+func TestCheckReplayHourlyRunsMatchRobotEmails(t *testing.T) {
+	// Robot's emails: hourly 2 Dec 18–19 (20380 MB), daily 2 Dec 00–19
+	// (27884 MB), daily 3 Dec 00–09 (10823 MB), hourly 3 Dec 11–15.
+	var got []string
+	for now := at("2026-12-02 00:10"); !now.After(at("2026-12-03 15:10")); now = now.Add(time.Hour) {
+		got = append(got, warningLines(t, checkHarness(t, now).run("check", "--dry-run"))...)
+	}
+
+	if strings.Join(got, "\n") != strings.Join(robotEmails2and3Dec, "\n") {
+		t.Errorf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(robotEmails2and3Dec, "\n"))
+	}
+}
+
+func TestCheckOneLongRunFindsTheSameWarnings(t *testing.T) {
+	// Daily and monthly Warnings name only the hour of the crossing, so one run
+	// over 24h finds what hourly runs found, without repeating later hours.
+	h := checkHarness(t, at("2026-12-03 15:10"))
+
+	got := warningLines(t, h.run("check", "--dry-run", "--lookback", "24h"))
+
+	if strings.Join(got, "\n") != strings.Join(robotEmails2and3Dec, "\n") {
+		t.Errorf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(robotEmails2and3Dec, "\n"))
+	}
+}
+
+func TestCheckDailyCrossedInYesterdaysLastHour(t *testing.T) {
+	// 2 Dec: 32145.6 MB by 23:00, 33596.6 MB by 24:00.
+	h := checkHarness(t, at("2026-12-03 00:10"))
+	h.env[app.EnvConfig] = "[[address]]\naddress = \"192.0.2.11\"\ndaily = \"33000MB\""
+
+	lines := warningLines(t, h.run("check", "--dry-run"))
+
+	want := "192.0.2.11 over daily limit 2026-12-02 00:00–24:00: 33596.6 MB / 33000 MB"
+	if len(lines) != 1 || !strings.HasPrefix(lines[0], want) {
+		t.Errorf("want %q, got:\n%s", want, strings.Join(lines, "\n"))
+	}
+}
+
+func TestCheckMonthlyCrossedInLastHourOfPreviousMonth(t *testing.T) {
+	// November: 1222.27 GB by 30 Nov 23:00, 1222.66 GB by 24:00.
+	h := checkHarness(t, at("2026-12-01 00:10"))
+	h.env[app.EnvConfig] = "[[address]]\naddress = \"192.0.2.11\"\nmonthly = \"1222.5GB\""
+
+	lines := warningLines(t, h.run("check", "--dry-run"))
+
+	want := "192.0.2.11 over monthly limit 2026-11-01 00:00 – 2026-11-30 24:00: 1222.66 GB / 1222.5 GB"
+	if len(lines) != 1 || !strings.HasPrefix(lines[0], want) {
+		t.Errorf("want %q, got:\n%s", want, strings.Join(lines, "\n"))
+	}
+	want2 := []string{"POST /traffic day 2026-11-30T00", "POST /traffic month 2026-11-01..2026-11-29"}
+	if calls := trafficCalls(h); strings.Join(calls, ",") != strings.Join(want2, ",") {
+		t.Errorf("want November's days and 30 Nov's hours, got %v", calls)
+	}
+}
+
+func TestCheckMonthlyAlreadyOverDoesNotWarnAgain(t *testing.T) {
+	// .11 went over 50 GB on 2 Dec; on 3 Dec it is still over but no new
+	// monthly Warning is due.
+	h := checkHarness(t, at("2026-12-03 10:10"))
+
+	for _, l := range warningLines(t, h.run("check", "--dry-run", "--lookback", "10h")) {
+		if strings.Contains(l, "monthly") {
+			t.Errorf("unexpected %q", l)
+		}
+	}
+}
+
+func TestCheckDaysWhenClocksChange(t *testing.T) {
+	// Every hour key Robot reports holds 102.4 MB, so 24 keys make 2457.6 MB:
+	// each key counts once, whatever the clock did that night.
+	for _, tc := range []struct{ day, next string }{
+		{"2026-03-29", "2026-03-30 00:10"}, // 23 real hours
+		{"2026-10-25", "2026-10-26 00:10"}, // 25 real hours
+	} {
+		t.Run(tc.day, func(t *testing.T) {
+			h := checkHarness(t, at(tc.next))
+			h.robot.on("POST /traffic day "+tc.day+"T00", 200, "traffic_day_every_hour_100MiB.json")
+			h.env[app.EnvConfig] = "[[address]]\naddress = \"192.0.2.11\"\ndaily = \"2400MB\""
+
+			lines := warningLines(t, h.run("check", "--dry-run"))
+
+			want := "192.0.2.11 over daily limit " + tc.day + " 00:00–24:00: 2457.6 MB / 2400 MB"
+			if len(lines) != 1 || !strings.HasPrefix(lines[0], want) {
+				t.Errorf("want %q, got:\n%s", want, strings.Join(lines, "\n"))
+			}
+		})
 	}
 }

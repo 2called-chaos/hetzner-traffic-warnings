@@ -26,7 +26,8 @@ const (
 
 // fakeRobot replays recorded JSON responses keyed by "METHOD /path"; for
 // POST /traffic the key also has the query type and start, e.g.
-// "POST /traffic day 2026-12-03T00".
+// "POST /traffic day 2026-12-03T00", and for month queries the end too:
+// "POST /traffic month 2026-12-01..2026-12-02".
 type fakeRobot struct {
 	t      *testing.T
 	mu     sync.Mutex
@@ -58,6 +59,9 @@ func (f *fakeRobot) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if r.URL.Path == "/traffic" {
 			key += " " + r.PostForm.Get("type") + " " + r.PostForm.Get("from")
+			if r.PostForm.Get("type") == "month" {
+				key += ".." + r.PostForm.Get("to")
+			}
 		}
 	}
 	f.mu.Lock()
