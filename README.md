@@ -1,5 +1,7 @@
 # hetzner-traffic-warnings
 
+**AI disclosure: This line is the only line written by a human**
+
 Hetzner Robot's **Traffic Limit Reporting** emails you when an IP or subnet of
 a dedicated server goes over an hourly, daily or monthly traffic limit. Hetzner
 removes the feature on **12 January 2027**. This small command-line tool does
