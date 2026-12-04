@@ -97,7 +97,8 @@ doesn't list, so a new server doesn't go unwatched. Add them with
 
 ## Configuration
 
-The config is TOML. `check` reads it from `--config <path>`, else from the file
+The config is TOML. Every command reads it from `--config <path>`, given
+before or after the command, else from the file
 named by `$HTW_CONFIG_FILE`, else from the whole document in `$HTW_CONFIG`
 (handy where there are no files). See
 [contrib/config.example.toml](contrib/config.example.toml):

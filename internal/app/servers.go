@@ -24,6 +24,9 @@ type serverJSON struct {
 func runServers(ctx context.Context, args []string, d Deps) error {
 	fs := newFlagSet("servers", d)
 	asJSON := fs.Bool("json", false, "print JSON instead of a table")
+	// servers needs no config; --config is accepted so that one command
+	// line prefix works for every command.
+	configFlag(fs)
 	if err := fs.Parse(args); err != nil {
 		return err
 	}

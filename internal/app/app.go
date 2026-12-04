@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/2called-chaos/hetzner-traffic-warnings/internal/config"
@@ -49,7 +50,7 @@ type usageError struct{ msg string }
 
 func (e usageError) Error() string { return e.msg }
 
-const usage = `Usage: hetzner-traffic-warnings <command> [flags]
+const usage = `Usage: hetzner-traffic-warnings [--config <path>] <command> [flags]
 
 Commands:
   check                 Warn about Traffic Limits crossed since the last run
@@ -60,8 +61,9 @@ Commands:
                         [--server <number|name>]... [--only-missing]
   version               Print the version
 
-The config is read from --config <path>, else from the file named by
-$HTW_CONFIG_FILE, else from the TOML document in $HTW_CONFIG.
+The config is read from --config <path> (before or after the command), else
+from the file named by $HTW_CONFIG_FILE, else from the TOML document in
+$HTW_CONFIG.
 Secrets come from the environment only: $HETZNER_ROBOT_USER,
 $HETZNER_ROBOT_PASSWORD and $HTW_SMTP_PASSWORD.
 
@@ -87,18 +89,24 @@ func Run(ctx context.Context, args []string, d Deps) int {
 }
 
 func run(ctx context.Context, args []string, d Deps) error {
+	global, args, err := globalFlags(args)
+	if err != nil {
+		return err
+	}
 	if len(args) == 0 {
 		return usageError{"missing command"}
 	}
+	// Flags given before the command are passed on to it, ahead of its own.
+	cmdArgs := append(global, args[1:]...)
 	switch args[0] {
 	case "servers":
-		return runServers(ctx, args[1:], d)
+		return runServers(ctx, cmdArgs, d)
 	case "addresses":
-		return runAddresses(ctx, args[1:], d)
+		return runAddresses(ctx, cmdArgs, d)
 	case "export":
-		return runExport(ctx, args[1:], d)
+		return runExport(ctx, cmdArgs, d)
 	case "check":
-		return runCheck(ctx, args[1:], d)
+		return runCheck(ctx, cmdArgs, d)
 	case "help", "-h", "--help":
 		fmt.Fprint(d.Stdout, usage)
 		return nil
@@ -112,6 +120,26 @@ func run(ctx context.Context, args []string, d Deps) error {
 	default:
 		return usageError{fmt.Sprintf("unknown command %q", args[0])}
 	}
+}
+
+// globalFlags splits off the flags that may come before the command: only
+// --config, which every command accepts.
+func globalFlags(args []string) (global, rest []string, err error) {
+	for len(args) > 0 {
+		a := args[0]
+		switch {
+		case a == "--config" || a == "-config":
+			if len(args) < 2 {
+				return nil, nil, usageError{a + " needs a path"}
+			}
+			global, args = append(global, "--config", args[1]), args[2:]
+		case strings.HasPrefix(a, "--config=") || strings.HasPrefix(a, "-config="):
+			global, args = append(global, a), args[1:]
+		default:
+			return global, args, nil
+		}
+	}
+	return global, args, nil
 }
 
 func newFlagSet(name string, d Deps) *flag.FlagSet {
