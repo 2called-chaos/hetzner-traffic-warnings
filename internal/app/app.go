@@ -59,6 +59,7 @@ Commands:
   addresses <server>    List a server's IPs and subnets and whether the config covers them
   export                Print the account's addresses and Robot's limits as config TOML
                         [--server <number|name>]... [--only-missing]
+  test-email            Send one test email through the config's [smtp] settings
   version               Print the version
 
 The config is read from --config <path> (before or after the command), else
@@ -107,6 +108,8 @@ func run(ctx context.Context, args []string, d Deps) error {
 		return runExport(ctx, cmdArgs, d)
 	case "check":
 		return runCheck(ctx, cmdArgs, d)
+	case "test-email":
+		return runTestEmail(ctx, cmdArgs, d)
 	case "help", "-h", "--help":
 		fmt.Fprint(d.Stdout, usage)
 		return nil

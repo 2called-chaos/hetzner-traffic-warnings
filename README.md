@@ -64,10 +64,18 @@ go install github.com/2called-chaos/hetzner-traffic-warnings/cmd/hetzner-traffic
    `enabled = false`.
 
 3. **Add email settings**: uncomment and fill in the `[smtp]` block at the top
-   of `config.toml`, and put the SMTP password in the environment:
+   of `config.toml` (for a local mail server, see
+   [Sending through a local mail server](#sending-through-a-local-mail-server)).
+   If it has a `username`, put the SMTP password in the environment:
 
    ```sh
    export HTW_SMTP_PASSWORD='...'
+   ```
+
+   Then send yourself a test email:
+
+   ```sh
+   hetzner-traffic-warnings --config config.toml test-email
    ```
 
 4. **Try it** without sending anything:
@@ -89,6 +97,7 @@ go install github.com/2called-chaos/hetzner-traffic-warnings/cmd/hetzner-traffic
 | `servers [--json]` | Lists your servers with their main IPv4 and IPv6 net. |
 | `addresses <server> [--json]` | Lists a server's IPs and subnets (by number or name) and whether the config monitors them. |
 | `export [--server <n\|name>]... [--only-missing]` | Prints config for your addresses with Robot's limits. `--only-missing` prints only addresses not yet in the config, ready to append. |
+| `test-email` | Sends one test email through the config's `[smtp]` settings. |
 | `version` | Prints the version. |
 
 `check` also notes on stderr every address on the account that the config
@@ -126,6 +135,25 @@ monthly = "50GB"
 
 Sizes take `MB`, `GB` or `TB` (1 GB = 1024 MB). Unknown keys are an error, so a
 typo doesn't silently drop a limit.
+
+### Sending through a local mail server
+
+If the machine already sends mail, for example cron's, through a local
+Postfix or similar, point `[smtp]` at it. It needs no login, and TLS doesn't
+matter for a connection that stays on the machine:
+
+```toml
+[smtp]
+host = "localhost"
+port = 25
+tls  = "none"
+from = "root@your-server.example"   # e.g. the address cron's mails come from
+to   = ["you@example.com"]
+```
+
+The tool speaks SMTP; it doesn't run the `sendmail` program. Postfix accepts
+local SMTP by default (`postconf mynetworks` includes `127.0.0.0/8`). Check it
+with `test-email`.
 
 ### Environment variables
 
