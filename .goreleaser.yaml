@@ -1,4 +1,5 @@
-# Release binaries: `goreleaser release --clean` on a pushed tag (vX.Y.Z).
+# Release binaries. .github/workflows/release.yml runs this on every pushed
+# version tag (vX.Y.Z); locally: `goreleaser release --snapshot --clean`.
 version: 2
 
 before:

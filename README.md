@@ -186,6 +186,19 @@ monthly limit is set), and the server list (only when there is a Warning to
 send). A 24-hour catch-up adds one more traffic query. Robot allows 200
 traffic queries per hour.
 
+## Releasing
+
+Push a version tag and GitHub Actions does the rest: it runs the tests, builds
+the binaries with [GoReleaser](https://goreleaser.com) and publishes them as a
+GitHub Release.
+
+```sh
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+The tag also gives `go install …@latest` its version number.
+
 ## License
 
 MIT, see [LICENSE](LICENSE).
